@@ -7,8 +7,10 @@ import {
   AuthResponse,
   ChangePasswordBody,
   DeleteAccountBody,
+  ForgotPasswordBody,
   LoginBody,
   RegisterBody,
+  ResetPasswordBody,
   UserDto,
 } from "../schemas/auth.schema.js";
 import { BEARER } from "../schemas/common.schema.js";
@@ -41,6 +43,17 @@ authRouter.post(
   me,
   validate({ body: ChangePasswordBody }),
   authController.changePassword,
+);
+
+authRouter.post(
+  "/auth/forgot-password",
+  validate({ body: ForgotPasswordBody }),
+  authController.forgotPassword,
+);
+authRouter.post(
+  "/auth/reset-password",
+  validate({ body: ResetPasswordBody }),
+  authController.resetPassword,
 );
 
 const session = {
@@ -115,5 +128,27 @@ registry.registerPath({
   responses: {
     204: { description: "Deleted" },
     ...errorResponses(401, 403, 409, 422),
+  },
+});
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/forgot-password",
+  tags: ["Auth"],
+  summary: "Email a password reset link (always 204, even for unknown emails)",
+  request: { body: { content: json(ForgotPasswordBody) } },
+  responses: {
+    204: { description: "Sent if the account exists" },
+    ...errorResponses(422, 429),
+  },
+});
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/reset-password",
+  tags: ["Auth"],
+  summary: "Set a new password from a reset link (signs out all sessions)",
+  request: { body: { content: json(ResetPasswordBody) } },
+  responses: {
+    204: { description: "Password reset" },
+    ...errorResponses(400, 403, 422, 429),
   },
 });

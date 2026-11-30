@@ -1,7 +1,8 @@
 import express from "express";
 import supertest from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
+import { outbox } from "../../src/lib/mailer.js";
 import { errorHandler } from "../../src/middlewares/errorHandler.js";
 import { requireAuth } from "../../src/middlewares/auth.js";
 import { requireRole } from "../../src/middlewares/requireRole.js";
@@ -211,5 +212,33 @@ describe("rate limit scope", () => {
     for (let i = 0; i < 25; i++) await agent.post("/api/v1/auth/refresh");
     const res = await agent.post("/api/v1/auth/refresh");
     expect(res.status).toBe(401);
+  });
+
+  it("forgot password: emails a one-time link that sets a new password", async () => {
+    const user = await createUser();
+    outbox.length = 0;
+    // Unknown emails get the same 204 and no mail.
+    const unknown = await api()
+      .post("/api/v1/auth/forgot-password")
+      .send({ email: "nobody@test.fixflow" });
+    expect(unknown.status).toBe(204);
+    expect(outbox).toHaveLength(0);
+
+    await api().post("/api/v1/auth/forgot-password").send({ email: user.email });
+    await vi.waitFor(() => expect(outbox).toHaveLength(1));
+    const token = /token=([\w.-]+)/.exec(outbox[0]!.text)![1]!;
+
+    const reset = await api()
+      .post("/api/v1/auth/reset-password")
+      .send({ token, password: "Fresh@1234" });
+    expect(reset.status).toBe(204);
+    expect((await login(user.email, "Fresh@1234")).token).toBeTruthy();
+
+    // The same link cannot be used twice.
+    const again = await api()
+      .post("/api/v1/auth/reset-password")
+      .send({ token, password: "Other@1234" });
+    expect(again.status).toBe(400);
+    expect(again.body.error.code).toBe("RESET_LINK_INVALID");
   });
 });

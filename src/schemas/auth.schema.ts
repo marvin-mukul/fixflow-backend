@@ -54,6 +54,15 @@ export const ChangePasswordBody = z
   })
   .openapi("ChangePasswordBody");
 
+export const ForgotPasswordBody = z
+  .object({ email: Email })
+  .openapi("ForgotPasswordBody", { example: { email: "owner@demo.fixflow" } });
+
+export const ResetPasswordBody = z
+  .object({ token: z.string().min(20).max(1000), password: PasswordSchema })
+  .openapi("ResetPasswordBody");
+export type ResetPasswordInput = z.infer<typeof ResetPasswordBody>;
+
 export const UserDto = z
   .object({
     id: z.string().uuid(),

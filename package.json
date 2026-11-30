@@ -20,7 +20,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma migrate reset --force",
+    "db:reset": "tsx scripts/assert-local-db.ts && prisma migrate reset --force",
     "db:studio": "prisma studio",
     "openapi:check": "vitest run tests/integration/openapi.test.ts",
     "postinstall": "prisma generate",

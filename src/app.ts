@@ -54,7 +54,13 @@ export function createApp(): Express {
 
   app.use(opsRouter);
   const authLimiter = createAuthLimiter();
-  for (const p of ["login", "register", "change-password"])
+  for (const p of [
+    "login",
+    "register",
+    "change-password",
+    "forgot-password",
+    "reset-password",
+  ])
     app.post(`/api/v1/auth/${p}`, authLimiter);
   app.post("/api/v1/auth/refresh", createRefreshLimiter());
   const requestCreateLimiter = createRequestCreateLimiter();

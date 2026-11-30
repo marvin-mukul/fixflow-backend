@@ -5,6 +5,7 @@ import type { UserRecord } from "../repositories/user.repository.js";
 import type {
   ChangePasswordInput,
   RegisterInput,
+  ResetPasswordInput,
 } from "../schemas/auth.schema.js";
 import { authService, type Session } from "../services/auth.service.js";
 
@@ -62,6 +63,18 @@ export const authController = {
     const { body } = validated<{ body: { password: string } }>(res);
     await authService.deleteAccount(currentUser(req).id, body.password);
     res.clearCookie(REFRESH_COOKIE, { path: "/api/v1/auth" });
+    res.status(204).end();
+  },
+
+  async forgotPassword(_req: Request, res: Response) {
+    const { body } = validated<{ body: { email: string } }>(res);
+    await authService.forgotPassword(body.email);
+    res.status(204).end();
+  },
+
+  async resetPassword(_req: Request, res: Response) {
+    const { body } = validated<{ body: ResetPasswordInput }>(res);
+    await authService.resetPassword(body);
     res.status(204).end();
   },
 

@@ -1,7 +1,9 @@
 // Truncates every app table in DATABASE_URL and re-seeds. For local E2E runs only.
 import { seed } from "../prisma/seed.js";
 import { prisma } from "../src/lib/prisma.js";
+import { assertLocalDb } from "./assert-local-db.js";
 
+assertLocalDb();
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to reset in production");
   process.exit(1);

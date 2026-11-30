@@ -8,6 +8,8 @@ export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
     adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+    // shortcut: 5 s default is too short when the DB is far away (~0.27 s/round trip); co-locate server + DB (U1) to really fix.
+    transactionOptions: { maxWait: 10_000, timeout: 20_000 },
   });
 
 if (env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

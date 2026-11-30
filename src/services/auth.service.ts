@@ -3,6 +3,7 @@ import jwt, { type SignOptions } from "jsonwebtoken";
 import { env } from "../config/env.js";
 import { AppError } from "../errors/AppError.js";
 import { randomToken, sha256, uuid } from "../lib/crypto.js";
+import { sendMail } from "../lib/mailer.js";
 import { prisma } from "../lib/prisma.js";
 import { refreshTokenRepository } from "../repositories/refreshToken.repository.js";
 import {
@@ -13,6 +14,7 @@ import {
 import type {
   ChangePasswordInput,
   RegisterInput,
+  ResetPasswordInput,
   UserDtoT,
 } from "../schemas/auth.schema.js";
 
@@ -57,6 +59,17 @@ async function issueRefresh(userId: string, familyId = uuid()) {
   });
   return { token, row };
 }
+
+const RESET_TTL = "30m";
+// Signed with the current password hash, so a link stops working once the password changes:
+// single use without a token table.
+const resetSecret = (u: UserRecord) => env.JWT_ACCESS_SECRET + u.passwordHash;
+const invalidResetLink = () =>
+  new AppError(
+    400,
+    "RESET_LINK_INVALID",
+    "This reset link is invalid or has expired. Please request a new one.",
+  );
 
 function assertActive(u: UserRecord) {
   if (u.status === "SUSPENDED")
@@ -196,6 +209,53 @@ export const authService = {
       refreshToken: token,
       user: toUserDto(updated),
     };
+  },
+
+  /** Emails a 30-minute reset link. Silent for unknown emails so it doesn't reveal who has an account. */
+  async forgotPassword(email: string): Promise<void> {
+    const user = await userRepository.findByEmail(email);
+    if (!user || user.status !== "ACTIVE" || user.deletedAt) return;
+    const token = jwt.sign(
+      { sub: user.id, purpose: "reset" },
+      resetSecret(user),
+      {
+        expiresIn: RESET_TTL,
+      },
+    );
+    // Not awaited: the reply takes the same time whether or not the email exists.
+    void sendMail({
+      to: user.email,
+      subject: "Reset your FixFlow password",
+      text: `Hi ${user.name},\n\nSomeone asked to reset your FixFlow password. Choose a new one here:\n${env.APP_URL}/reset-password?token=${token}\n\nThis link expires in 30 minutes and works once. If you didn't ask for this, ignore this email; your password stays the same.`,
+    });
+  },
+
+  /** Sets a new password from a reset link and signs out every session. */
+  async resetPassword(input: ResetPasswordInput): Promise<void> {
+    const sub = (jwt.decode(input.token) as { sub?: unknown } | null)?.sub;
+    const user =
+      typeof sub === "string" ? await userRepository.findById(sub) : null;
+    if (!user) throw invalidResetLink();
+    try {
+      const payload = jwt.verify(input.token, resetSecret(user)) as {
+        purpose?: string;
+      };
+      if (payload.purpose !== "reset") throw invalidResetLink();
+    } catch {
+      throw invalidResetLink();
+    }
+    assertActive(user);
+    await prisma.$transaction(async (tx) => {
+      await refreshTokenRepository.revokeAllForUser(user.id, tx);
+      await userRepository.update(
+        user.id,
+        {
+          passwordHash: await bcrypt.hash(input.password, BCRYPT_COST),
+          mustChangePassword: false,
+        },
+        tx,
+      );
+    });
   },
 
   /** Self-service account deletion (requirements.md §15): password re-check, no open obligations, anonymise. */
